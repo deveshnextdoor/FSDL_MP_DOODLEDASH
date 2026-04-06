@@ -1,0 +1,81 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+/* ── Base ── */
+html {
+  transition: background-color 0.3s ease, color 0.3s ease;
+}
+
+body {
+  font-family: Arial, Helvetica, sans-serif;
+  background: linear-gradient(135deg, #e0e7ff 0%, #f8fafc 40%, #e0f2fe 100%);
+  color: #0f172a;
+  min-height: 100vh;
+}
+
+/* ── Dark Mode Body (CSS fallback) ── */
+html.dark body {
+  background: linear-gradient(135deg, #0f172a 0%, #020617 40%, #1e1b4b 100%) !important;
+  color: #e2e8f0 !important;
+}
+
+/* ── Scrollbar ── */
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+html.dark ::-webkit-scrollbar-thumb { background: #475569; }
+
+/* ── Glassmorphism ── */
+.glass {
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.06);
+}
+
+html.dark .glass {
+  background: rgba(30, 41, 59, 0.65) !important;
+  border: 1px solid rgba(100, 116, 139, 0.2) !important;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* ── Dark mode overrides for common elements ── */
+html.dark .dark\:bg-slate-800 { background-color: rgb(30 41 59) !important; }
+
+/* ── Animated Blobs ── */
+@keyframes blob-float {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33% { transform: translate(30px, -50px) scale(1.05); }
+  66% { transform: translate(-20px, 20px) scale(0.95); }
+}
+
+.blob {
+  animation: blob-float 20s ease-in-out infinite;
+  filter: blur(80px);
+  opacity: 0.3;
+}
+
+html.dark .blob {
+  opacity: 0.12 !important;
+}
+
+/* ── Glow Hover ── */
+.glow-hover:hover {
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.15);
+}
+
+html.dark .glow-hover:hover {
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.3);
+}
+
+/* ── Exclude canvas from transitions ── */
+canvas { transition: none !important; }
