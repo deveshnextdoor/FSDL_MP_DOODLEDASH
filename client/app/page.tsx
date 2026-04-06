@@ -29,52 +29,16 @@ export default function Home() {
   const [finalPlayers, setFinalPlayers] = useState<Player[]>([]);
 
   useEffect(() => {
-    const onConnect = () => console.log('✅ CONNECTED:', socket.id);
-    const onDisconnect = () => console.log('Disconnected from server');
-    
-    const onPlayersUpdate = (updatedPlayers: Player[]) => {
-      setPlayers(updatedPlayers);
-    };
-    
-    const onCurrentDrawer = (drawer: Player | null) => {
-      setCurrentDrawer(drawer);
-    };
-    
-    const onYourWord = (secretWord: string) => {
-      setWord(secretWord);
-      setWordHint('');
-    };
-    
-    const onWordHint = (hint: string) => {
-      setWordHint(hint);
-      setWord('');
-    };
-    
-    const onTurnStarted = (data: { drawerId: string, drawerName: string, wordLength: number, round: number, maxRounds: number }) => {
-      setRound(data.round);
-      if (data.maxRounds) setMaxRounds(data.maxRounds);
-    };
-    
-    const onTimerUpdate = (time: number) => {
-      setTimeLeft(time);
-    };
-    
-    const onGameOver = (players: Player[]) => {
-      setGameOver(true);
-      setFinalPlayers(players);
-    };
+    const onPlayersUpdate = (updatedPlayers: Player[]) => setPlayers(updatedPlayers);
+    const onCurrentDrawer = (drawer: Player | null) => setCurrentDrawer(drawer);
+    const onYourWord = (secretWord: string) => { setWord(secretWord); setWordHint(''); };
+    const onWordHint = (hint: string) => { setWordHint(hint); setWord(''); };
+    const onTurnStarted = (data: any) => { setRound(data.round); if (data.maxRounds) setMaxRounds(data.maxRounds); };
+    const onTimerUpdate = (time: number) => setTimeLeft(time);
+    const onGameOver = (players: Player[]) => { setGameOver(true); setFinalPlayers(players); };
+    const onRoomCreated = (code: string) => { setRoomCode(code); setInGame(true); };
+    const onError = (msg: string) => alert(msg);
 
-    const onRoomCreated = (code: string) => {
-      setRoomCode(code);
-      setInGame(true);
-    };
-
-    const onError = (msg: string) => {
-      alert(msg);
-    };
-
-    socket.on('connect', onConnect);
-    socket.on('disconnect', onDisconnect);
     socket.on('players_update', onPlayersUpdate);
     socket.on('current_drawer', onCurrentDrawer);
     socket.on('your_word', onYourWord);
@@ -86,8 +50,6 @@ export default function Home() {
     socket.on('error_message', onError);
 
     return () => {
-      socket.off('connect', onConnect);
-      socket.off('disconnect', onDisconnect);
       socket.off('players_update', onPlayersUpdate);
       socket.off('current_drawer', onCurrentDrawer);
       socket.off('your_word', onYourWord);
@@ -101,13 +63,12 @@ export default function Home() {
   }, []);
 
   const handleCreateRoom = () => {
-    if (!username.trim()) return alert("Please enter a username");
+    if (!username.trim()) return;
     socket.emit('create_room', { username, avatar, rounds: selectedRounds });
   };
 
   const handleJoinRoom = () => {
-    if (!username.trim()) return alert("Please enter a username");
-    if (!roomCodeInput.trim()) return alert("Please enter a room code");
+    if (!username.trim() || !roomCodeInput.trim()) return;
     setRoomCode(roomCodeInput.toUpperCase());
     socket.emit('join_room', { roomCode: roomCodeInput, username, avatar });
     setInGame(true);
@@ -115,38 +76,35 @@ export default function Home() {
 
   const isMyTurn = socket.id === currentDrawer?.id;
 
-  // ── GAME VIEW ──
   if (inGame) {
     return (
-      <main className="min-h-screen flex flex-col font-sans p-4 relative overflow-hidden">
+      <main className="min-h-screen flex flex-col p-4 relative overflow-hidden font-nunito bg-background">
         {/* Animated background blobs */}
         <div className="fixed inset-0 -z-10 pointer-events-none">
-          <div className="blob absolute top-[-10%] left-[-10%] w-96 h-96 rounded-full bg-indigo-300 dark:bg-indigo-800" />
-          <div className="blob absolute bottom-[-10%] right-[-5%] w-80 h-80 rounded-full bg-sky-300 dark:bg-sky-900" style={{ animationDelay: '7s' }} />
-          <div className="blob absolute top-[40%] right-[20%] w-64 h-64 rounded-full bg-violet-200 dark:bg-violet-950" style={{ animationDelay: '14s' }} />
+          <div className="blob absolute top-[-10%] left-[-10%] w-96 h-96 rounded-full bg-indigo-200 dark:bg-indigo-900/40" />
+          <div className="blob absolute bottom-[-10%] right-[-5%] w-80 h-80 rounded-full bg-success/20 dark:bg-success/10" style={{ animationDelay: '7s' }} />
+          <div className="blob absolute top-[40%] right-[20%] w-64 h-64 rounded-full bg-accent/20 dark:bg-accent/10" style={{ animationDelay: '14s' }} />
         </div>
 
         {/* Top Bar */}
-        <header className="glass w-full rounded-2xl shadow-lg p-5 flex justify-between items-center mb-6">
-          <h1 className="text-3xl font-extrabold text-indigo-500 dark:text-indigo-400 tracking-tight drop-shadow-sm">
-            DoodleDash!
-          </h1>
+        <header className="duo-card w-full p-4 flex justify-between items-center mb-6 !rounded-3xl border-b-4 border-slate-200 dark:border-slate-700">
           <div className="flex items-center gap-3">
+             <div className="w-10 h-10 bg-success rounded-xl flex items-center justify-center shadow-lg transform -rotate-3 hover:rotate-0 transition-transform">
+               <span className="text-white text-2xl font-black">D</span>
+             </div>
+             <h1 className="text-2xl font-black text-slate-800 dark:text-white tracking-tight">
+               DoodleDash!
+             </h1>
+          </div>
+          
+          <div className="flex items-center gap-4">
+            <span className="hidden md:flex items-center gap-2 px-4 py-1.5 bg-slate-100 dark:bg-slate-700/50 rounded-full text-sm font-bold text-slate-500 uppercase tracking-wider">
+              Room: <span className="text-primary dark:text-indigo-400">{roomCode}</span>
+            </span>
             <ThemeToggle />
-            <span className="font-bold text-slate-400 dark:text-slate-500 uppercase tracking-widest text-sm hidden sm:inline">
-              Room:
-            </span>
-            <span className="bg-indigo-100/80 dark:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 px-4 py-2 rounded-xl font-bold tracking-widest border border-indigo-200/50 dark:border-indigo-700/50 text-lg uppercase">
-              {roomCode}
-            </span>
             <button
-              onClick={() => {
-                setInGame(false);
-                setWord('');
-                setWordHint('');
-                socket.emit('leave_game');
-              }}
-              className="px-4 py-2 rounded-xl font-bold bg-slate-100/80 dark:bg-slate-800/80 text-slate-500 dark:text-slate-400 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-500 dark:hover:text-red-400 border border-slate-200/50 dark:border-slate-700/50 hover:border-red-200 dark:hover:border-red-800 transition-all uppercase tracking-wider text-sm shadow-sm"
+              onClick={() => { setInGame(false); socket.emit('leave_game'); }}
+              className="duo-btn bg-slate-100 dark:bg-slate-700 text-slate-500 dark:text-slate-300 !px-4 !py-1.5 !rounded-full hover:bg-red-50 hover:text-red-500 transition-colors border-2 border-slate-200/50 dark:border-slate-600/50"
             >
               Leave
             </button>
@@ -154,7 +112,7 @@ export default function Home() {
         </header>
 
         {/* Main 3-column layout */}
-        <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-[250px_1fr_300px] gap-6 items-stretch h-auto lg:h-[calc(100vh-140px)] min-h-[600px]">
+        <div className="flex-1 w-full grid grid-cols-1 lg:grid-cols-[280px_1fr_320px] gap-6 items-stretch h-auto lg:h-[calc(100vh-140px)] min-h-[600px]">
           <PlayerList players={players} currentDrawerId={currentDrawer?.id} />
           <CanvasBoard
             currentDrawer={currentDrawer}
@@ -168,42 +126,36 @@ export default function Home() {
         </div>
 
         {gameOver && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-md p-4">
-            <div className="glass max-w-2xl w-full rounded-2xl shadow-2xl p-8 flex flex-col items-center text-center">
-              <h2 className="text-4xl font-extrabold text-indigo-400 mb-2 uppercase tracking-tighter">
-                Game Over!
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 animate-fade-in">
+            <div className="duo-card max-w-xl w-full p-8 flex flex-col items-center text-center !bg-white dark:!bg-slate-800 border-b-8 border-slate-200 dark:border-slate-900">
+              <div className="w-24 h-24 bg-yellow-400 rounded-full flex items-center justify-center text-5xl mb-4 shadow-xl animate-bounce-subtle">🏆</div>
+              <h2 className="text-4xl font-black text-slate-800 dark:text-white mb-2 uppercase tracking-tighter">
+                Awesome Job!
               </h2>
-              <div className="text-6xl mb-6">🏆</div>
+              <p className="text-slate-500 font-bold mb-8 uppercase tracking-widest text-sm">Final Leaderboard</p>
               
-              <div className="w-full mb-8">
-                <h3 className="text-xl font-bold text-slate-300 mb-4 uppercase tracking-widest">Final Leaderboard</h3>
-                <div className="flex flex-col gap-3">
-                  {finalPlayers.map((p, index) => (
-                    <div key={p.id} className={`flex items-center justify-between p-4 rounded-xl border ${
-                      index === 0 
-                        ? 'bg-amber-500/20 border-amber-500/50 text-amber-100' 
-                        : 'bg-white/5 border-slate-700 text-slate-300'
-                    }`}>
-                      <div className="flex items-center gap-4">
-                        <span className="text-2xl font-black w-8">#{index + 1}</span>
-                        <span className="text-3xl">{p.avatar}</span>
-                        <span className="text-xl font-bold">{p.username}</span>
-                        {index === 0 && <span className="bg-amber-500 text-amber-950 text-xs font-black px-2 py-0.5 rounded uppercase">Winner</span>}
-                      </div>
-                      <span className="text-2xl font-black text-indigo-400">{p.score} pts</span>
+              <div className="w-full flex flex-col gap-3 mb-8">
+                {finalPlayers.map((p, index) => (
+                  <div key={p.id} className={`flex items-center justify-between p-4 rounded-2xl border-2 ${
+                    index === 0 
+                      ? 'bg-yellow-50 border-yellow-400 dark:bg-yellow-400/10' 
+                      : 'bg-slate-50 border-slate-200 dark:bg-slate-700/50 dark:border-slate-700'
+                  } transition-transform hover:scale-[1.02]`}>
+                    <div className="flex items-center gap-4">
+                      <span className={`text-xl font-black w-6 ${index === 0 ? 'text-yellow-600' : 'text-slate-400'}`}>{index + 1}</span>
+                      <span className="text-3xl">{p.avatar}</span>
+                      <span className="text-lg font-black text-slate-700 dark:text-slate-200">{p.username}</span>
                     </div>
-                  ))}
-                </div>
+                    <span className="text-xl font-black text-primary">{p.score} <span className="text-xs uppercase opacity-60">pts</span></span>
+                  </div>
+                ))}
               </div>
 
               <button
-                onClick={() => {
-                  setGameOver(false);
-                  socket.emit('reset_game');
-                }}
-                className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-extrabold uppercase tracking-wide py-4 px-6 rounded-2xl shadow-[0_6px_0_0_rgba(67,56,202,1)] transition-all text-xl"
+                onClick={() => { setGameOver(false); socket.emit('reset_game'); }}
+                className="duo-btn duo-btn-primary w-full !py-4 text-xl tracking-tight"
               >
-                Play Again
+                Play Again!
               </button>
             </div>
           </div>
@@ -212,52 +164,48 @@ export default function Home() {
     );
   }
 
-  // ── LOGIN VIEW ──
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center p-6 font-sans relative overflow-hidden">
-      {/* Animated background blobs */}
+    <main className="min-h-screen flex flex-col items-center justify-center p-6 relative overflow-hidden font-nunito bg-background">
+      {/* Background blobs */}
       <div className="fixed inset-0 -z-10 pointer-events-none">
-        <div className="blob absolute top-[10%] left-[15%] w-80 h-80 rounded-full bg-indigo-300 dark:bg-indigo-900" />
-        <div className="blob absolute bottom-[10%] right-[10%] w-72 h-72 rounded-full bg-pink-200 dark:bg-pink-950" style={{ animationDelay: '7s' }} />
-        <div className="blob absolute top-[50%] left-[60%] w-64 h-64 rounded-full bg-sky-200 dark:bg-sky-950" style={{ animationDelay: '14s' }} />
+        <div className="blob absolute top-[10%] left-[15%] w-80 h-80 rounded-full bg-indigo-100 dark:bg-indigo-900/30" />
+        <div className="blob absolute bottom-[10%] right-[10%] w-72 h-72 rounded-full bg-success/10 dark:bg-success/5" style={{ animationDelay: '7s' }} />
+        <div className="blob absolute top-[50%] left-[60%] w-64 h-64 rounded-full bg-accent/10 dark:bg-accent/5" style={{ animationDelay: '14s' }} />
       </div>
 
-      <div className="absolute top-6 right-6 z-10">
-        <ThemeToggle />
-      </div>
+      <div className="duo-card max-w-md w-full p-8 !bg-white dark:!bg-slate-800 border-b-8 border-slate-200 dark:border-slate-900">
+        <div className="flex flex-col items-center mb-8">
+           <div className="w-20 h-20 bg-success rounded-3xl flex items-center justify-center shadow-2xl mb-4 transform -rotate-6 animate-bounce-subtle">
+             <span className="text-white text-5xl font-black">D</span>
+           </div>
+           <h1 className="text-4xl font-black text-slate-800 dark:text-white tracking-tight">
+             DoodleDash!
+           </h1>
+           <p className="text-slate-400 font-bold uppercase tracking-widest text-xs mt-2">The ultimate drawing party</p>
+        </div>
 
-      <div className="glass max-w-md w-full rounded-2xl shadow-2xl p-8">
-        <h1 className="text-5xl font-extrabold text-center mb-8 text-indigo-500 dark:text-indigo-400 drop-shadow-sm tracking-tight">
-          DoodleDash!
-        </h1>
-
-        <div className="flex flex-col gap-6">
-          <div className="flex flex-col gap-2">
-            <label htmlFor="username" className="text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider ml-1">
-              Username
-            </label>
+        <div className="space-y-6">
+          <div className="space-y-2">
+            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-1">Your Name</label>
             <input
-              id="username"
               type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
-              placeholder="Enter your playful name..."
-              className="w-full px-4 py-3 rounded-xl border border-slate-200/80 dark:border-slate-600/50 bg-white/80 dark:bg-slate-800/80 focus:border-indigo-400 dark:focus:border-indigo-500 focus:ring-4 focus:ring-indigo-100 dark:focus:ring-indigo-900/50 outline-none transition-all text-lg font-medium text-slate-700 dark:text-slate-200 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              placeholder="CoolDoodler42"
+              className="w-full px-5 py-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 focus:border-success outline-none font-bold text-lg transition-all dark:text-white"
             />
           </div>
 
-          <div className="flex flex-col gap-2">
-            <label className="text-sm font-semibold text-slate-500 dark:text-slate-400 uppercase tracking-wider ml-1">
-              Choose Avatar
-            </label>
-            <div className="flex flex-wrap justify-center gap-3 bg-white/40 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200/50 dark:border-slate-700/30">
+          <div className="space-y-3">
+            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-1 text-center block">Pick Your Buddy</label>
+            <div className="grid grid-cols-4 gap-3 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-3xl border-2 border-slate-200 dark:border-slate-700">
               {AVATARS.map((emoji) => (
                 <button
                   key={emoji}
                   onClick={() => setAvatar(emoji)}
-                  className={`text-3xl w-12 h-12 rounded-full flex items-center justify-center transition-all ${avatar === emoji
-                    ? 'bg-indigo-100 dark:bg-indigo-900/60 border-2 border-indigo-400 dark:border-indigo-500 shadow-sm scale-110'
-                    : 'hover:scale-110 hover:bg-white/60 dark:hover:bg-slate-700/60 border-2 border-transparent'
+                  className={`text-3xl w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${avatar === emoji
+                    ? 'bg-white dark:bg-slate-800 border-4 border-success shadow-lg scale-110'
+                    : 'hover:scale-110 hover:bg-white/40 dark:hover:bg-slate-700/40'
                     }`}
                 >
                   {emoji}
@@ -266,41 +214,36 @@ export default function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4">
-            <div className="p-4 rounded-2xl bg-indigo-50/50 dark:bg-indigo-950/20 border border-indigo-100 dark:border-indigo-900/30 flex flex-col gap-3">
-               <label className="text-xs font-bold text-indigo-500 uppercase tracking-widest">Create New Game</label>
-               <select
-                value={selectedRounds}
-                onChange={(e) => setSelectedRounds(Number(e.target.value))}
-                className="w-full px-3 py-2 rounded-lg border border-indigo-200 dark:border-indigo-800 bg-white dark:bg-slate-800 text-sm outline-none"
-              >
-                <option value="3">3 Rounds</option>
-                <option value="5">5 Rounds</option>
-                <option value="7">7 Rounds</option>
-              </select>
-              <button
-                onClick={handleCreateRoom}
-                className="w-full bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-2 rounded-xl transition-all shadow-md active:scale-95"
-              >
-                Create Room
-              </button>
+          {/* Create/Join Tabs */}
+          <div className="space-y-4 pt-2">
+            <div className="duo-card !bg-indigo-50 dark:!bg-indigo-950/20 !p-4 !rounded-2xl border-2 border-indigo-100 dark:border-indigo-900/30 flex flex-col gap-3">
+               <div className="flex justify-between items-center px-1">
+                 <span className="text-xs font-black text-primary uppercase tracking-widest">Host a game</span>
+                 <select
+                  value={selectedRounds}
+                  onChange={(e) => setSelectedRounds(Number(e.target.value))}
+                  className="bg-transparent text-primary font-black text-sm outline-none cursor-pointer"
+                >
+                  <option value="3">3 ROUNDS</option>
+                  <option value="5">5 ROUNDS</option>
+                  <option value="7">7 ROUNDS</option>
+                </select>
+               </div>
+              <button onClick={handleCreateRoom} className="duo-btn duo-btn-secondary w-full">Create Room</button>
             </div>
 
-            <div className="p-4 rounded-2xl bg-slate-50/50 dark:bg-slate-900/20 border border-slate-200 dark:border-slate-800 flex flex-col gap-3">
-               <label className="text-xs font-bold text-slate-500 uppercase tracking-widest">Join Existing Game</label>
-               <input
-                type="text"
-                placeholder="Enter Room Code (e.g. A1B2C)"
-                value={roomCodeInput}
-                onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
-                className="w-full px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-sm outline-none uppercase font-mono font-bold"
-              />
-              <button
-                onClick={handleJoinRoom}
-                className="w-full bg-slate-700 hover:bg-slate-800 dark:bg-slate-600 dark:hover:bg-slate-500 text-white font-bold py-2 rounded-xl transition-all shadow-md active:scale-95"
-              >
-                Join Room
-              </button>
+            <div className="duo-card !bg-white dark:!bg-slate-800 !p-4 !rounded-2xl border-2 border-slate-100 dark:border-slate-700/50 flex flex-col gap-3">
+              <span className="text-xs font-black text-slate-400 uppercase tracking-widest px-1">Join friends</span>
+               <div className="flex gap-2">
+                 <input
+                  type="text"
+                  placeholder="CODE"
+                  value={roomCodeInput}
+                  onChange={(e) => setRoomCodeInput(e.target.value.toUpperCase())}
+                  className="flex-1 px-4 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none font-bold uppercase"
+                />
+                <button onClick={handleJoinRoom} className="duo-btn duo-btn-outline !py-2.5">Join</button>
+               </div>
             </div>
           </div>
         </div>

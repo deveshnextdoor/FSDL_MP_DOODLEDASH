@@ -72,35 +72,36 @@ export default function ChatBox({ isDrawer, username }: ChatBoxProps) {
   };
 
   return (
-    <div className="glass w-full h-full rounded-2xl shadow-lg flex flex-col">
+    <div className="duo-card w-full h-full flex flex-col font-nunito bg-white dark:bg-slate-800 border-b-4 border-slate-200 dark:border-slate-900">
       {/* Header */}
-      <div className="bg-white/40 dark:bg-slate-800/40 border-b border-slate-200/50 dark:border-slate-700/30 p-4 shrink-0 flex justify-center items-center">
-        <h2 className="text-sm font-bold text-slate-500 dark:text-slate-400 tracking-widest uppercase">
-          {isDrawer ? '🎨 You are Drawing' : '💬 Guess the Word'}
+      <div className="bg-slate-50 dark:bg-slate-900/40 border-b-2 border-slate-100 dark:border-slate-800 p-4 shrink-0 flex justify-center items-center">
+        <h2 className="text-xs font-black text-slate-400 dark:text-slate-500 uppercase tracking-widest">
+          {isDrawer ? '🎨 DRAWING MODE' : '💬 GUESS THE WORD'}
         </h2>
       </div>
 
       {/* Messages */}
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-3">
+      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
         {messages.length === 0 && (
-          <div className="text-xs text-center text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider my-4">
-            {isDrawer ? 'Chat is disabled while drawing.' : 'Type your guess below!'}
+          <div className="flex flex-col items-center justify-center h-full opacity-30 select-none grayscale">
+             <div className="text-4xl mb-2">🎈</div>
+             <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">Be the first to chat!</p>
           </div>
         )}
 
         {messages.map((msg, i) => {
           if (msg.type === 'system') {
             return (
-              <div key={i} className="text-xs text-center text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider my-2">
-                {msg.text}
+              <div key={i} className="text-[10px] text-center text-slate-300 dark:text-slate-600 font-black uppercase tracking-[0.2em] my-1">
+                ─── {msg.text} ───
               </div>
             );
           }
 
           if (msg.type === 'correct') {
             return (
-              <div key={i} className="bg-emerald-100/80 dark:bg-emerald-900/30 rounded-2xl p-4 shadow-sm border border-emerald-300/60 dark:border-emerald-600/40 w-full text-center my-2">
-                <span className="font-bold text-emerald-700 dark:text-emerald-400 text-sm tracking-wide">{msg.text}</span>
+              <div key={i} className="bg-success/10 dark:bg-success/5 rounded-2xl p-4 shadow-sm border-2 border-success/30 w-full text-center my-2 animate-bounce-subtle">
+                <span className="font-black text-success text-xs tracking-tight uppercase leading-none">{msg.text}</span>
               </div>
             );
           }
@@ -109,22 +110,20 @@ export default function ChatBox({ isDrawer, username }: ChatBoxProps) {
           return (
             <div
               key={i}
-              className={`rounded-2xl p-3 px-4 w-max max-w-[85%] shadow-sm border break-words ${
-                isOwn
-                  ? 'bg-indigo-100/80 dark:bg-indigo-900/30 border-indigo-200/60 dark:border-indigo-700/40 self-end'
-                  : 'bg-white/70 dark:bg-slate-800/50 border-slate-200/50 dark:border-slate-700/30 self-start'
-              }`}
+              className={`flex flex-col max-w-[80%] gap-1 animate-fade-in ${isOwn ? 'self-end items-end' : 'self-start items-start'}`}
             >
-              <span className={`font-bold text-xs block mb-0.5 ${
-                isOwn ? 'text-indigo-600 dark:text-indigo-400 text-right' : 'text-slate-600 dark:text-slate-400'
-              }`}>
+              <span className={`text-[10px] font-black uppercase tracking-tighter ${isOwn ? 'text-primary' : 'text-slate-400'}`}>
                 {isOwn ? 'You' : msg.username}
               </span>
-              <span className={`text-sm ${
-                isOwn ? 'text-indigo-900 dark:text-indigo-200 block text-right' : 'text-slate-700 dark:text-slate-300'
-              }`}>
+              <div
+                className={`rounded-2xl px-4 py-2 border-2 text-sm font-bold shadow-sm break-words ${
+                  isOwn
+                    ? 'bg-primary/10 border-primary/30 text-primary dark:bg-primary/20 self-end rounded-tr-none'
+                    : 'bg-white dark:bg-slate-700/50 border-slate-100 dark:border-slate-700 text-slate-700 dark:text-slate-200 self-start rounded-tl-none'
+                }`}
+              >
                 {msg.text}
-              </span>
+              </div>
             </div>
           );
         })}
@@ -133,10 +132,10 @@ export default function ChatBox({ isDrawer, username }: ChatBoxProps) {
       </div>
 
       {/* Input */}
-      <div className="p-3 bg-white/30 dark:bg-slate-800/30 border-t border-slate-200/50 dark:border-slate-700/30 shrink-0">
+      <div className="p-4 bg-slate-50 dark:bg-slate-900/40 border-t-2 border-slate-100 dark:border-slate-800 shrink-0">
         {isDrawer ? (
-          <div className="w-full px-4 py-2.5 rounded-xl border border-slate-200/50 dark:border-slate-700/30 bg-slate-50/60 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 font-medium text-center text-sm">
-            🎨 You are the drawer — chat is disabled
+          <div className="w-full px-4 py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-800/40 text-slate-400 dark:text-slate-500 font-black text-center text-[10px] uppercase tracking-widest">
+            Chat disabled while drawing
           </div>
         ) : (
           <div className="flex items-center gap-2 w-full">
@@ -145,15 +144,15 @@ export default function ChatBox({ isDrawer, username }: ChatBoxProps) {
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Type your guess..."
-              className="flex-1 min-w-0 px-3 py-2.5 rounded-xl border border-slate-200/60 dark:border-slate-600/40 bg-white/80 dark:bg-slate-800/60 text-slate-700 dark:text-slate-200 font-medium focus:outline-none focus:border-indigo-400 dark:focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100 dark:focus:ring-indigo-900/50 transition-all text-sm placeholder:text-slate-400 dark:placeholder:text-slate-500"
+              placeholder="YOUR GUESS..."
+              className="flex-1 min-w-0 px-4 py-3 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-slate-800 dark:text-white font-black focus:outline-none focus:border-primary transition-all text-sm uppercase placeholder:text-slate-300 dark:placeholder:text-slate-600"
             />
             <button
               onClick={handleSend}
               disabled={!input.trim()}
-              className="px-4 py-2.5 rounded-xl bg-indigo-500 hover:bg-indigo-600 active:bg-indigo-700 text-white font-bold uppercase text-xs tracking-wider transition-all shadow-sm disabled:opacity-40 disabled:cursor-not-allowed shrink-0 whitespace-nowrap"
+              className="duo-btn duo-btn-primary !px-5 !py-3 !rounded-2xl disabled:opacity-40 disabled:grayscale disabled:shadow-none"
             >
-              Send
+              <span className="text-sm">GO!</span>
             </button>
           </div>
         )}

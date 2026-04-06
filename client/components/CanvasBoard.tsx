@@ -5,7 +5,7 @@ import { Player } from '@/app/page';
 const COLORS = [
   { name: 'black', hex: '#020617', label: 'bg-slate-950' },
   { name: 'gray', hex: '#64748b', label: 'bg-slate-500' },
-  { name: 'white', hex: '#ffffff', label: 'bg-white border border-slate-200 dark:border-slate-600' },
+  { name: 'white', hex: '#ffffff', label: 'bg-white border-2 border-slate-200 shadow-sm' },
   { name: 'red', hex: '#ef4444', label: 'bg-red-500' },
   { name: 'orange', hex: '#f97316', label: 'bg-orange-500' },
   { name: 'yellow', hex: '#eab308', label: 'bg-yellow-500' },
@@ -17,10 +17,10 @@ const COLORS = [
 ];
 
 const BRUSH_SIZES = [
-  { id: 'sm', size: 4, iconSize: 'w-1.5 h-1.5' },
-  { id: 'md', size: 8, iconSize: 'w-2.5 h-2.5' },
-  { id: 'lg', size: 16, iconSize: 'w-4 h-4' },
-  { id: 'xl', size: 28, iconSize: 'w-6 h-6' },
+  { id: 'sm', size: 4, iconSize: 'w-2 h-2' },
+  { id: 'md', size: 8, iconSize: 'w-3.5 h-3.5' },
+  { id: 'lg', size: 16, iconSize: 'w-5 h-5' },
+  { id: 'xl', size: 28, iconSize: 'w-7 h-7' },
 ];
 
 interface CanvasBoardProps {
@@ -35,12 +35,10 @@ interface CanvasBoardProps {
 export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, round, maxRounds }: CanvasBoardProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-
   const [isDrawing, setIsDrawing] = useState(false);
   const [color, setColor] = useState(COLORS[0].hex);
   const [brushSize, setBrushSize] = useState(BRUSH_SIZES[1].size);
   const [isEraser, setIsEraser] = useState(false);
-
   const prevPosRef = useRef<{ x: number, y: number } | null>(null);
 
   const isMyTurn = socket.id === currentDrawer?.id;
@@ -131,17 +129,13 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
   };
 
   const draw = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isMyTurn) return;
-    if (!isDrawing || !prevPosRef.current) return;
+    if (!isMyTurn || !isDrawing || !prevPosRef.current) return;
     const { x, y } = getCoordinates(e);
     drawLine(prevPosRef.current.x, prevPosRef.current.y, x, y, isEraser ? 'eraser' : color, brushSize, true);
     prevPosRef.current = { x, y };
   };
 
-  const stopDrawing = () => {
-    setIsDrawing(false);
-    prevPosRef.current = null;
-  };
+  const stopDrawing = () => { setIsDrawing(false); prevPosRef.current = null; };
 
   const doClearCanvas = () => {
     const canvas = canvasRef.current;
@@ -156,82 +150,68 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
     doClearCanvas();
   };
 
-  const handleNextTurn = () => {
-    if (!isMyTurn) return;
-    socket.emit('next_turn');
-  };
+  const handleNextTurn = () => { if (isMyTurn) socket.emit('next_turn'); };
 
   const displayWord = isMyTurn ? word : wordHint;
 
   return (
-    <div className="flex flex-col h-full min-w-0 gap-4">
+    <div className="flex flex-col h-full min-w-0 gap-4 font-nunito">
       {/* Status Bar */}
-      <div className={`glass w-full rounded-2xl px-4 py-3 shrink-0 flex items-center justify-between shadow-lg ${
+      <div className={`duo-card w-full px-6 py-3 shrink-0 flex items-center justify-between border-b-4 ${
         isMyTurn
-          ? 'bg-emerald-50/60 dark:bg-emerald-900/20 border-emerald-300/50 dark:border-emerald-600/30'
-          : 'bg-indigo-50/60 dark:bg-indigo-900/20 border-indigo-200/50 dark:border-indigo-700/30'
+          ? 'bg-emerald-50 border-emerald-400 dark:bg-emerald-900/20'
+          : 'bg-white border-slate-200 dark:bg-slate-800/80 dark:border-slate-800'
       }`}>
-        <span className={`font-bold text-base tracking-wide flex items-center gap-2 ${
-          isMyTurn ? 'text-emerald-600 dark:text-emerald-400' : 'text-indigo-600 dark:text-indigo-400 animate-pulse'
-        }`}>
-          <span className="text-2xl drop-shadow-sm">{isMyTurn ? '✏️' : '👀'}</span>
-          {isMyTurn
-            ? 'Your turn to draw!'
-            : currentDrawer
-              ? `${currentDrawer.username} is drawing...`
-              : 'Waiting for players...'
-          }
-          <span className="ml-4 px-3 py-1 rounded-full bg-slate-200/50 dark:bg-slate-800/50 text-xs font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">
-            Round {round} / {maxRounds}
-          </span>
-        </span>
+        <div className="flex items-center gap-4">
+           <div className={`w-12 h-12 rounded-2xl flex items-center justify-center text-2xl shadow-md border-b-4 ${
+             isMyTurn ? 'bg-emerald-400 border-emerald-600' : 'bg-slate-100 dark:bg-slate-700 border-slate-200 dark:border-slate-900'
+           }`}>
+             {isMyTurn ? '✏️' : '👀'}
+           </div>
+           <div className="flex flex-col">
+             <span className={`text-sm font-black uppercase tracking-tight ${isMyTurn ? 'text-emerald-700 dark:text-emerald-400' : 'text-slate-400 dark:text-slate-500'}`}>
+               {isMyTurn ? 'It\'s Your Turn!' : `${currentDrawer?.username || 'Somebody'} is drawing...`}
+             </span>
+             <span className="text-[10px] font-black uppercase tracking-widest text-slate-400 dark:text-slate-500">
+               Round {round} of {maxRounds}
+             </span>
+           </div>
+        </div>
 
         {displayWord && (
-          <div className="flex flex-col items-center gap-1">
-            <div className={`px-5 py-2 rounded-xl font-mono text-xl tracking-[0.3em] font-extrabold border ${
-              isMyTurn
-                ? 'bg-emerald-100/80 dark:bg-emerald-900/40 border-emerald-300/60 dark:border-emerald-600/30 text-emerald-800 dark:text-emerald-300'
-                : 'bg-white/70 dark:bg-slate-800/50 border-indigo-200/60 dark:border-indigo-700/30 text-indigo-700 dark:text-indigo-300'
-            }`}>
-              {isMyTurn ? word.toUpperCase() : wordHint}
-            </div>
+          <div className="bg-slate-100 dark:bg-slate-900/60 px-6 py-2 rounded-2xl border-b-4 border-slate-200 dark:border-slate-800 text-2xl font-black tracking-[0.2em] text-slate-800 dark:text-white uppercase">
+            {isMyTurn ? word : wordHint}
           </div>
         )}
 
-        <div className={`flex flex-col items-center justify-center min-w-[80px] h-12 rounded-xl border shadow-sm ${
+        <div className={`flex flex-col items-center justify-center min-w-[70px] h-14 rounded-2xl border-b-4 transition-all ${
           timeLeft <= 10 
-            ? 'bg-red-100/80 dark:bg-red-900/40 border-red-300 text-red-600 dark:text-red-400 animate-pulse'
-            : 'bg-white/80 dark:bg-slate-800/80 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+            ? 'bg-red-50 border-red-400 text-red-600 animate-pulse'
+            : 'bg-success border-[#46a902] text-white'
         }`}>
-          <span className="text-xs font-black uppercase tracking-tighter opacity-70 leading-none">Time</span>
-          <span className="text-2xl font-black leading-none">{timeLeft}s</span>
+          <span className="text-[8px] font-black uppercase tracking-tighter opacity-80 leading-none">TIME</span>
+          <span className="text-2xl font-black leading-none tracking-tighter">{timeLeft}</span>
         </div>
 
         {isMyTurn && (
-          <button
-            onClick={handleNextTurn}
-            className="px-4 py-2 rounded-xl font-bold bg-amber-100/80 dark:bg-amber-900/30 text-amber-700 dark:text-amber-400 border border-amber-300/60 dark:border-amber-600/30 hover:bg-amber-200/80 dark:hover:bg-amber-900/50 transition-all uppercase tracking-wider text-xs shadow-sm hover:-translate-y-0.5 active:scale-95"
-          >
-            Skip ⏭️
-          </button>
+          <button onClick={handleNextTurn} className="duo-btn duo-btn-outline !py-1 text-xs px-4">Skip</button>
         )}
       </div>
 
-      {/* Canvas container */}
-      <div className="glass flex-1 rounded-2xl shadow-lg p-4 shrink-0 flex flex-col gap-4 overflow-hidden min-h-[500px]">
-
+      {/* Canvas Area */}
+      <div className="duo-card flex-1 !p-6 flex flex-col gap-6 !bg-slate-100 dark:!bg-slate-900/50 border-b-8 border-slate-200 dark:border-slate-950">
         <div
           ref={containerRef}
-          className={`flex-1 bg-white border border-slate-200/50 dark:border-slate-600/30 rounded-xl w-full h-full flex items-center justify-center relative shadow-inner overflow-hidden touch-none select-none ${
+          className={`flex-1 bg-white rounded-3xl w-full h-full flex items-center justify-center relative shadow-2xl overflow-hidden border-4 border-slate-100 dark:border-slate-800 ${
             isMyTurn ? 'cursor-crosshair' : 'cursor-not-allowed'
           }`}
         >
-          <div className="absolute inset-0 bg-[radial-gradient(#e2e8f0_1px,transparent_1px)] [background-size:20px_20px] opacity-70 pointer-events-none"></div>
+          <div className="absolute inset-0 bg-[radial-gradient(#f1f5f9_2px,transparent_2px)] [background-size:24px_24px] pointer-events-none"></div>
 
           {!isMyTurn && (
-            <span className="text-slate-300 dark:text-slate-600 font-extrabold tracking-widest uppercase text-4xl select-none absolute pointer-events-none opacity-40">
-              {currentDrawer ? 'Spectating' : 'Canvas Space'}
-            </span>
+            <div className="absolute z-20 px-8 py-4 bg-white/90 backdrop-blur-md rounded-full shadow-2xl border-2 border-slate-100 font-black text-slate-300 uppercase tracking-widest text-2xl animate-pulse">
+               Spectating...
+            </div>
           )}
 
           <canvas
@@ -243,76 +223,64 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
             onTouchStart={startDrawing}
             onTouchMove={draw}
             onTouchEnd={stopDrawing}
-            className="absolute inset-0 w-full h-full z-10 block"
+            className="absolute inset-0 w-full h-full z-10 block cursor-crosshair"
             style={{ touchAction: 'none' }}
           />
         </div>
 
-        {/* Toolbar */}
-        <div className={`bg-white/50 dark:bg-slate-800/50 rounded-xl p-3 flex flex-wrap justify-center sm:justify-between items-center gap-3 border border-slate-200/50 dark:border-slate-700/30 shrink-0 transition-opacity ${
-          isMyTurn ? 'opacity-100' : 'opacity-40 pointer-events-none'
+        {/* Floating Dock Toolbar */}
+        <div className={`px-6 py-4 bg-white dark:bg-slate-800 rounded-3xl shadow-2xl flex flex-wrap justify-center md:justify-between items-center gap-6 border-b-4 border-slate-200 dark:border-slate-950 transition-all ${
+          isMyTurn ? 'opacity-100 scale-100' : 'opacity-40 pointer-events-none scale-95 grayscale'
         }`}>
           {/* Colors */}
-          <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex flex-wrap gap-2.5">
             {COLORS.map((c) => (
               <button
                 key={c.name}
                 onClick={() => { setColor(c.hex); setIsEraser(false); }}
-                disabled={!isMyTurn}
-                className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full shadow-sm border transition-transform ${c.label} ${
+                className={`w-8 h-8 rounded-full transition-all border-2 ${c.label} ${
                   !isEraser && color === c.hex
-                    ? 'scale-125 ring-2 ring-indigo-400 dark:ring-indigo-500 border-slate-400 dark:border-slate-500'
-                    : 'border-slate-200/50 dark:border-slate-600/30 hover:scale-110'
-                } ${!isMyTurn ? 'cursor-not-allowed' : ''}`}
-                aria-label={`Select ${c.name} color`}
+                    ? 'scale-125 ring-4 ring-primary/20 border-primary'
+                    : 'border-slate-100 dark:border-slate-700 hover:scale-110'
+                }`}
               />
             ))}
           </div>
 
-          <div className="w-px h-8 bg-slate-300/50 dark:bg-slate-600/30 hidden lg:block"></div>
+          <div className="w-0.5 h-10 bg-slate-100 dark:bg-slate-700 rounded-full hidden lg:block" />
 
           {/* Brush Sizes */}
-          <div className="flex gap-1.5 bg-white/60 dark:bg-slate-700/40 rounded-lg p-1 border border-slate-200/50 dark:border-slate-600/30 shadow-inner">
+          <div className="flex gap-2.5 bg-slate-50 dark:bg-slate-900 p-2 rounded-2xl border-2 border-slate-100 dark:border-slate-700 shadow-inner">
             {BRUSH_SIZES.map((b) => (
               <button
                 key={b.id}
                 onClick={() => setBrushSize(b.size)}
-                disabled={!isMyTurn}
-                className={`w-8 h-8 rounded shrink-0 flex items-center justify-center transition-all ${
+                className={`w-10 h-10 rounded-xl flex items-center justify-center transition-all ${
                   brushSize === b.size
-                    ? 'bg-indigo-100/80 dark:bg-indigo-900/40 ring-2 ring-indigo-300 dark:ring-indigo-600'
-                    : 'hover:bg-slate-100/60 dark:hover:bg-slate-700/40'
-                } ${!isMyTurn ? 'cursor-not-allowed' : ''}`}
-                aria-label={`Brush size ${b.id}`}
+                    ? 'bg-white dark:bg-slate-700 shadow-md border-2 border-primary scale-110'
+                    : 'hover:bg-slate-100/60 dark:hover:bg-slate-700/40 text-slate-400'
+                }`}
               >
-                <div className={`rounded-full ${brushSize === b.size ? 'bg-indigo-600 dark:bg-indigo-400' : 'bg-slate-600 dark:bg-slate-400'} ${b.iconSize}`}></div>
+                <div className={`rounded-full ${brushSize === b.size ? 'bg-primary' : 'bg-slate-400'} ${b.iconSize}`} />
               </button>
             ))}
           </div>
 
-          <div className="w-px h-8 bg-slate-300/50 dark:bg-slate-600/30 hidden sm:block"></div>
+          <div className="w-0.5 h-10 bg-slate-100 dark:bg-slate-700 rounded-full hidden sm:block" />
 
           {/* Action Buttons */}
-          <div className="flex gap-2">
+          <div className="flex gap-3">
             <button
-              onClick={() => setIsEraser(true)}
-              disabled={!isMyTurn}
-              className={`px-4 sm:px-6 h-10 rounded-lg shadow-sm border hover:-translate-y-0.5 transition-all flex items-center justify-center font-bold text-xs sm:text-sm uppercase tracking-wider ${
-                isEraser
-                  ? 'bg-indigo-100/80 dark:bg-indigo-900/40 border-indigo-300/60 dark:border-indigo-600/30 text-indigo-700 dark:text-indigo-400 ring-2 ring-indigo-200 dark:ring-indigo-700 scale-105'
-                  : 'bg-white/60 dark:bg-slate-800/40 hover:bg-slate-50 dark:hover:bg-slate-700/40 border-slate-200/50 dark:border-slate-600/30 text-slate-600 dark:text-slate-400'
-              } ${isMyTurn ? 'cursor-pointer' : 'cursor-not-allowed'}`}
+               onClick={() => setIsEraser(true)}
+               className={`duo-btn ${isEraser ? 'duo-btn-secondary !scale-110' : 'duo-btn-outline'} !px-5 !py-2 uppercase text-xs tracking-widest`}
             >
-              Eraser
+              Eraser 🧽
             </button>
             <button
               onClick={handleClear}
-              disabled={!isMyTurn}
-              className={`px-4 sm:px-6 h-10 rounded-lg bg-red-50/80 dark:bg-red-950/30 hover:bg-red-100/80 dark:hover:bg-red-900/30 shadow-sm border border-red-200/60 dark:border-red-800/30 hover:-translate-y-0.5 transition-all flex items-center justify-center font-bold text-red-500 dark:text-red-400 text-xs sm:text-sm uppercase tracking-wider active:scale-95 ${
-                isMyTurn ? 'cursor-pointer' : 'cursor-not-allowed'
-              }`}
+              className="duo-btn bg-red-50 text-red-500 border-2 border-red-100 hover:bg-red-100 hover:text-red-600 transition-all shadow-[0_4px_0_0_#FEE2E2] active:shadow-none uppercase text-xs tracking-widest"
             >
-              Clear
+              Clear 🗑️
             </button>
           </div>
         </div>
