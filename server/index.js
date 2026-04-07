@@ -15,20 +15,18 @@ const io = new Server(server, {
 
 const PORT = 5000;
 
-// Middleware
 app.use(cors());
 app.use(express.json());
 
 // ──── Word List ────
 const words = [
-  "cat", "dog", "car", "tree", "house", "phone",
-  "sun", "moon", "fish", "bird", "star", "flower",
-  "cake", "book", "hat", "shoe", "ball", "rain",
-  "fire", "snow", "boat", "clock", "guitar", "pizza",
-  "robot", "rocket", "banana", "umbrella", "butterfly", "elephant"
+  "cat", "dog", "car", "tree", "house", "phone", "sun", "moon", "fish", "bird", 
+  "star", "flower", "cake", "book", "hat", "shoe", "ball", "rain", "fire", "snow", 
+  "boat", "clock", "guitar", "pizza", "robot", "rocket", "banana", "umbrella", 
+  "butterfly", "elephant", "apple", "plane", "mountain", "ocean", "bridge"
 ];
 
-// ──── Game State (Room-based) ────
+// ──── Game State (No Global State besides the rooms container) ────
 const rooms = {};
 
 function generateRoomCode() {
@@ -46,6 +44,11 @@ function startTimer(roomCode) {
   io.to(roomCode).emit('timer_update', room.timeLeft);
 
   room.timerInterval = setInterval(() => {
+    if (!rooms[roomCode]) {
+      clearInterval(room.timerInterval);
+      return;
+    }
+    
     room.timeLeft--;
     io.to(roomCode).emit('timer_update', room.timeLeft);
 
@@ -61,16 +64,23 @@ function nextTurn(roomCode) {
   const room = rooms[roomCode];
   if (!room) return;
 
-  if (room.currentDrawerIndex === room.players.length - 1) {
+  // Clear previous timer
+  clearInterval(room.timerInterval);
+
+  // If this was the last player in the list, increment round
+  if (room.currentDrawerIndex >= room.players.length - 1) {
+    room.currentDrawerIndex = 0;
     room.roundCount++;
+  } else {
+    room.currentDrawerIndex++;
   }
 
+  // Check if game is over
   if (room.roundCount > room.maxRounds) {
     endGame(roomCode);
     return;
   }
 
-  room.currentDrawerIndex = (room.currentDrawerIndex + 1) % room.players.length;
   io.to(roomCode).emit('clear_canvas');
   startTurn(roomCode);
 }
@@ -86,29 +96,33 @@ function endGame(roomCode) {
   io.to(roomCode).emit('game_over', sortedPlayers);
 }
 
-// ──── Start a new turn ────
+// ──── Start a New Turn ────
 function startTurn(roomCode) {
   const room = rooms[roomCode];
-  if (!room || room.players.length === 0) {
-    if (room) room.turnActive = false;
+  if (!room || room.players.length === 0) return;
+
+  // Set the current drawer
+  const drawer = room.players[room.currentDrawerIndex];
+  if (!drawer) {
+    room.currentDrawerIndex = 0;
+    // Try again if still players
+    if (room.players.length > 0) return startTurn(roomCode);
     return;
   }
 
-  if (room.currentDrawerIndex >= room.players.length) room.currentDrawerIndex = 0;
-  
-  const drawer = room.players[room.currentDrawerIndex];
   room.currentWord = words[Math.floor(Math.random() * words.length)];
   room.turnActive = true;
 
-  console.log(`[${roomCode}] 🎯 NEW TURN: ${drawer.username} drawing ${room.currentWord}`);
+  console.log(`[${roomCode}] 🎯 ROUND ${room.roundCount} | DRAWER: ${drawer.username} | WORD: ${room.currentWord}`);
 
+  // Sync state to everyone
   io.to(roomCode).emit('current_drawer', drawer);
   io.to(roomCode).emit('players_update', room.players);
-  io.to(drawer.id).emit('your_word', room.currentWord);
-
-  const hint = room.currentWord.split('').map(ch => ch === ' ' ? '  ' : ' _ ').join('');
   
-  // Broadcast hint to everyone EXCEPT drawer
+  // Specific view for drawer vs others
+  io.to(drawer.id).emit('your_word', room.currentWord);
+  
+  const hint = room.currentWord.split('').map(ch => ch === ' ' ? '  ' : ' _ ').join('');
   room.players.forEach(p => {
     if (p.id !== drawer.id) {
       io.to(p.id).emit('word_hint', hint);
@@ -126,9 +140,9 @@ function startTurn(roomCode) {
   startTimer(roomCode);
 }
 
-// ──── Socket.IO logic ────
+// ──── Socket Interaction ────
 io.on('connection', (socket) => {
-  console.log('🔥 USER CONNECTED:', socket.id);
+  console.log('🔥 Socket connected:', socket.id);
 
   socket.on('create_room', ({ username, avatar, rounds }) => {
     const roomCode = generateRoomCode();
@@ -152,39 +166,47 @@ io.on('connection', (socket) => {
     socket.emit('room_created', roomCode);
     io.to(roomCode).emit('players_update', rooms[roomCode].players);
     
-    // Start game for the first player
+    // Auto-start for the creator
     startTurn(roomCode);
   });
 
   socket.on('join_room', ({ roomCode, username, avatar }) => {
     const code = roomCode.toUpperCase();
     if (!rooms[code]) {
-      socket.emit('error_message', 'Room does not exist');
+      socket.emit('error_message', 'Room not found!');
       return;
     }
 
+    const room = rooms[code];
     socket.join(code);
     socket.roomCode = code;
 
     const player = { id: socket.id, username, avatar, score: 0 };
-    rooms[code].players.push(player);
+    room.players.push(player);
 
-    io.to(code).emit('players_update', rooms[code].players);
-
-    // Initial state for joiner
-    const room = rooms[code];
+    io.to(code).emit('players_update', room.players);
+    
+    // Sync current game state for joiner
     const drawer = room.players[room.currentDrawerIndex];
-    socket.emit('current_drawer', drawer);
-
-    if (room.currentWord && drawer.id !== socket.id) {
-      const hint = room.currentWord.split('').map(ch => ch === ' ' ? '  ' : ' _ ').join('');
-      socket.emit('word_hint', hint);
+    if (drawer) {
+      socket.emit('current_drawer', drawer);
+      if (room.currentWord) {
+        const hint = room.currentWord.split('').map(ch => ch === ' ' ? '  ' : ' _ ').join('');
+        socket.emit('word_hint', hint);
+      }
     }
   });
 
   socket.on('draw', (data) => {
-    if (socket.roomCode) {
-      socket.to(socket.roomCode).emit('receive_draw', data);
+    const roomCode = socket.roomCode;
+    if (!roomCode || !rooms[roomCode]) return;
+
+    const room = rooms[roomCode];
+    const drawer = room.players[room.currentDrawerIndex];
+    
+    // ENFORCE DRAWING PERMISSION: Only drawer can draw
+    if (drawer && socket.id === drawer.id) {
+      socket.to(roomCode).emit('receive_draw', data);
     }
   });
 
@@ -194,7 +216,9 @@ io.on('connection', (socket) => {
     
     const room = rooms[roomCode];
     const drawer = room.players[room.currentDrawerIndex];
-    if (drawer && drawer.id === socket.id) {
+    
+    // ENFORCE PERMISSION: Only drawer can clear
+    if (drawer && socket.id === drawer.id) {
       io.to(roomCode).emit('clear_canvas');
     }
   });
@@ -205,21 +229,26 @@ io.on('connection', (socket) => {
 
     const room = rooms[roomCode];
     const drawer = room.players[room.currentDrawerIndex];
+    
+    // Drawer cannot guess
     if (drawer && drawer.id === socket.id) return;
 
     const lowerText = text.toLowerCase().trim();
-    const lowerWord = room.currentWord.toLowerCase().trim();
+    const lowerWord = room.currentWord?.toLowerCase().trim();
 
     if (room.turnActive && lowerWord && lowerText === lowerWord) {
       const player = room.players.find(p => p.id === socket.id);
       if (player) {
         player.score += room.timeLeft * 2;
       }
+      
       io.to(roomCode).emit('players_update', room.players);
       io.to(roomCode).emit('correct_guess', { username, word: room.currentWord });
 
+      // Short delay before next turn to let people see the celebration
+      clearInterval(room.timerInterval);
       setTimeout(() => {
-        nextTurn(roomCode);
+        if (rooms[roomCode]) nextTurn(roomCode);
       }, 2000);
     } else {
       io.to(roomCode).emit('receive_message', { username, text, senderId: socket.id });
@@ -228,27 +257,26 @@ io.on('connection', (socket) => {
 
   socket.on('next_turn', () => {
     const roomCode = socket.roomCode;
-    if (roomCode && rooms[roomCode]) {
-      const room = rooms[roomCode];
-      const drawer = room.players[room.currentDrawerIndex];
-      if (drawer && drawer.id === socket.id) {
-        nextTurn(roomCode);
-      }
+    if (!roomCode || !rooms[roomCode]) return;
+    
+    const room = rooms[roomCode];
+    const drawer = room.players[room.currentDrawerIndex];
+    if (drawer && drawer.id === socket.id) {
+      nextTurn(roomCode);
     }
   });
 
   socket.on('reset_game', () => {
     const roomCode = socket.roomCode;
-    if (roomCode && rooms[roomCode]) {
-      const room = rooms[roomCode];
-      room.players.forEach(p => p.score = 0);
-      room.currentDrawerIndex = 0;
-      room.roundCount = 1;
-      room.turnActive = true;
-      io.to(roomCode).emit('players_update', room.players);
-      io.to(roomCode).emit('clear_canvas');
-      startTurn(roomCode);
-    }
+    if (!roomCode || !rooms[roomCode]) return;
+
+    const room = rooms[roomCode];
+    room.players.forEach(p => p.score = 0);
+    room.currentDrawerIndex = 0;
+    room.roundCount = 1;
+    io.to(roomCode).emit('players_update', room.players);
+    io.to(roomCode).emit('clear_canvas');
+    startTurn(roomCode);
   });
 
   socket.on('leave_game', () => {
@@ -269,35 +297,32 @@ function handlePlayerRemoval(socket) {
   if (index === -1) return;
 
   const wasDrawer = index === room.currentDrawerIndex;
-  if (index < room.currentDrawerIndex) {
-    room.currentDrawerIndex--;
-  }
-
+  
+  // Remove player
   room.players.splice(index, 1);
 
   if (room.players.length > 0) {
-    if (room.currentDrawerIndex >= room.players.length) room.currentDrawerIndex = 0;
-    io.to(roomCode).emit('players_update', room.players);
-
-    if (wasDrawer) {
+    // If removed player was before the current drawer, shift index back to maintain current drawer
+    if (index < room.currentDrawerIndex) {
+      room.currentDrawerIndex--;
+    } else if (index === room.currentDrawerIndex) {
+      // If removed player was the drawer, move to next turn immediately
       io.to(roomCode).emit('clear_canvas');
+      // Adjust index if it went out of bounds
+      if (room.currentDrawerIndex >= room.players.length) {
+        room.currentDrawerIndex = 0;
+      }
       startTurn(roomCode);
-    } else {
-      io.to(roomCode).emit('current_drawer', room.players[room.currentDrawerIndex]);
     }
+    
+    io.to(roomCode).emit('players_update', room.players);
   } else {
+    // Cleanup room
     clearInterval(room.timerInterval);
     delete rooms[roomCode];
   }
-  
-  socket.leave(roomCode);
-  socket.roomCode = null;
 }
 
-app.get('/', (req, res) => {
-  res.send('Server is running with Rooms supported');
-});
-
 server.listen(PORT, () => {
-  console.log(`🚀 Server running on port ${PORT}`);
+  console.log(`🚀 Stabilized Server running on port ${PORT}`);
 });
