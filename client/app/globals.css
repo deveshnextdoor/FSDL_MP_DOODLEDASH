@@ -50,19 +50,19 @@ html.dark ::-webkit-scrollbar-thumb { background: #334155; }
 
 /* ── Buttons ── */
 .duo-btn {
-  @apply rounded-2xl px-6 py-2 font-bold transition-all duration-200 shadow-[0_4px_0_0_rgba(0,0,0,0.1)] active:shadow-none active:translate-y-[2px] active:scale-95 text-center flex items-center justify-center gap-2;
+  @apply rounded-2xl px-6 py-3 text-base md:text-lg font-bold transition-all duration-200 shadow-md hover:scale-105 active:scale-95 active:translate-y-[2px] text-center flex items-center justify-center gap-3;
 }
 
 .duo-btn-primary {
-  @apply bg-success text-white hover:bg-[#46a902] shadow-[0_4px_0_0_#46a902] active:shadow-none;
+  @apply bg-[#4ade80] text-white hover:bg-[#22c55e] shadow-[0_4px_0_0_#16a34a] hover:shadow-[0_4px_0_0_#15803d];
 }
 
 .duo-btn-secondary {
-  @apply bg-primary text-white hover:bg-[#4f46e5] shadow-[0_4px_0_0_#4338ca] active:shadow-none;
+  @apply bg-[#818cf8] text-white hover:bg-[#6366f1] shadow-[0_4px_0_0_#4f46e5] hover:shadow-[0_4px_0_0_#4338ca];
 }
 
 .duo-btn-outline {
-  @apply bg-white dark:bg-slate-800 text-slate-500 border-2 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-[0_4px_0_0_#E2E8F0] dark:shadow-[0_4px_0_0_#1E293B] active:shadow-none;
+  @apply bg-white dark:bg-slate-800 text-slate-800 dark:text-white border-2 border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700/50 shadow-[0_4px_0_0_#E2E8F0] dark:shadow-[0_4px_0_0_#1E293B];
 }
 
 /* ── Animated Blobs ── */

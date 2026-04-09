@@ -45,7 +45,7 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col font-nunito">{children}</body>
+      <body className="h-screen overflow-hidden flex flex-col font-nunito text-slate-800 dark:text-white">{children}</body>
     </html>
   );
 }

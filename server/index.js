@@ -18,13 +18,67 @@ const PORT = 5000;
 app.use(cors());
 app.use(express.json());
 
-// ──── Word List ────
-const words = [
-  "cat", "dog", "car", "tree", "house", "phone", "sun", "moon", "fish", "bird", 
-  "star", "flower", "cake", "book", "hat", "shoe", "ball", "rain", "fire", "snow", 
-  "boat", "clock", "guitar", "pizza", "robot", "rocket", "banana", "umbrella", 
-  "butterfly", "elephant", "apple", "plane", "mountain", "ocean", "bridge"
-];
+// ──── Theme-Based Word Pools ────
+const THEMES = {
+  animals: ["cat", "dog", "lion", "tiger", "elephant", "giraffe", "penguin", "dolphin", "rabbit", "butterfly"],
+  food: ["pizza", "burger", "pasta", "cake", "sushi", "taco", "cookie", "donut", "banana", "watermelon"],
+  movies: ["batman", "spiderman", "avengers", "joker", "frozen", "shrek", "minions", "ironman", "hulk", "thanos"],
+  tech: ["laptop", "keyboard", "mouse", "server", "robot", "drone", "headphones", "camera", "printer", "satellite"],
+  general: ["tree", "car", "house", "sun", "book", "clock", "umbrella", "bicycle", "mountain", "bridge"]
+};
+
+// ──── Dynamic Difficulty (legacy, used per-theme) ────
+const WORDS = {
+  easy: ["cat", "dog", "sun", "ball", "tree", "car", "house", "phone", "moon", "fish", "bird", "star", "flower", "cake", "book", "hat", "shoe", "rain", "fire", "snow"],
+  medium: ["bicycle", "pizza", "camera", "guitar", "boat", "clock", "robot", "rocket", "banana", "umbrella", "butterfly", "elephant", "apple", "plane", "mountain", "ocean", "bridge"],
+  hard: ["democracy", "microscope", "architecture", "volcano", "labyrinth", "symphony", "hieroglyph", "renaissance", "metamorphosis", "equilibrium"]
+};
+
+function getDifficulty(player) {
+  if (!player) return "easy";
+  if (player.correctGuesses >= 5) return "hard";
+  if (player.correctGuesses >= 2) return "medium";
+  return "easy";
+}
+
+// ──── Power-Up Helpers ────
+function getRandomPowerUp(player) {
+  const all = ["reveal", "clear", "double", "time"];
+
+  // Avoid giving last 2 power-ups for better variety
+  const history = (player && player.powerUpHistory) || [];
+  const filtered = all.filter(p => !history.includes(p));
+  const pool = filtered.length > 0 ? filtered : all;
+
+  const selected = pool[Math.floor(Math.random() * pool.length)];
+
+  // Track history (keep last 2)
+  if (player) {
+    if (!player.powerUpHistory) player.powerUpHistory = [];
+    player.powerUpHistory.push(selected);
+    if (player.powerUpHistory.length > 2) player.powerUpHistory.shift();
+  }
+
+  return selected;
+}
+
+function awardPowerUps(roomCode) {
+  const room = rooms[roomCode];
+  if (!room || room.players.length < 2) return;
+
+  // Sort by score descending to find top 3
+  const sorted = [...room.players].sort((a, b) => b.score - a.score);
+  const top3Ids = sorted.slice(0, 3).map(p => p.id);
+
+  room.players.forEach(p => {
+    if (p.powerUp) return; // max 1 power-up
+    if (top3Ids.includes(p.id)) {
+      p.powerUp = getRandomPowerUp(p);
+    } else if (Math.random() < 0.2) {
+      p.powerUp = getRandomPowerUp(p);
+    }
+  });
+}
 
 // ──── Game State (No Global State besides the rooms container) ────
 const rooms = {};
@@ -66,6 +120,9 @@ function nextTurn(roomCode) {
 
   // Clear previous timer
   clearInterval(room.timerInterval);
+
+  // Award power-ups at end of each turn
+  awardPowerUps(roomCode);
 
   // If this was the last player in the list, increment round
   if (room.currentDrawerIndex >= room.players.length - 1) {
@@ -110,10 +167,20 @@ function startTurn(roomCode) {
     return;
   }
 
-  room.currentWord = words[Math.floor(Math.random() * words.length)];
+  // Theme-Based Word Selection (overrides dynamic difficulty when theme is set)
+  const roomTheme = room.theme || "general";
+  const pool = THEMES[roomTheme];
+  room.currentWord = pool[Math.floor(Math.random() * pool.length)];
+  room.revealedIndices = []; // reset revealed letters each turn
+
+  // Reset active effects at the start of each turn
+  room.players.forEach(p => {
+    if (p.activeEffects) p.activeEffects.doublePoints = false;
+  });
+
   room.turnActive = true;
 
-  console.log(`[${roomCode}] 🎯 ROUND ${room.roundCount} | DRAWER: ${drawer.username} | WORD: ${room.currentWord}`);
+  console.log(`[${roomCode}] 🎯 ROUND ${room.roundCount} | DRAWER: ${drawer.username} | WORD: ${room.currentWord} (Theme: ${roomTheme})`);
 
   // Sync state to everyone
   io.to(roomCode).emit('current_drawer', drawer);
@@ -144,8 +211,10 @@ function startTurn(roomCode) {
 io.on('connection', (socket) => {
   console.log('🔥 Socket connected:', socket.id);
 
-  socket.on('create_room', ({ username, avatar, rounds }) => {
+  socket.on('create_room', ({ username, avatar, rounds, theme }) => {
     const roomCode = generateRoomCode();
+    // Validate theme — fallback to "general" if invalid
+    const validTheme = THEMES[theme] ? theme : "general";
     rooms[roomCode] = {
       players: [],
       currentDrawerIndex: 0,
@@ -155,16 +224,21 @@ io.on('connection', (socket) => {
       timerInterval: null,
       roundCount: 1,
       maxRounds: rounds || 3,
+      theme: validTheme,
     };
 
     socket.join(roomCode);
     socket.roomCode = roomCode;
 
-    const player = { id: socket.id, username, avatar, score: 0 };
+    const player = { id: socket.id, username, avatar, score: 0, correctGuesses: 0, powerUp: null, activeEffects: { doublePoints: false }, powerUpHistory: [] };
     rooms[roomCode].players.push(player);
 
     socket.emit('room_created', roomCode);
     io.to(roomCode).emit('players_update', rooms[roomCode].players);
+    io.to(roomCode).emit('room_info', {
+      theme: rooms[roomCode].theme,
+      rounds: rooms[roomCode].maxRounds
+    });
     
     // Auto-start for the creator
     startTurn(roomCode);
@@ -181,10 +255,16 @@ io.on('connection', (socket) => {
     socket.join(code);
     socket.roomCode = code;
 
-    const player = { id: socket.id, username, avatar, score: 0 };
+    const player = { id: socket.id, username, avatar, score: 0, correctGuesses: 0, powerUp: null, activeEffects: { doublePoints: false }, powerUpHistory: [] };
     room.players.push(player);
 
     io.to(code).emit('players_update', room.players);
+    
+    // Send room info (theme) to the joining player
+    socket.emit('room_info', {
+      theme: room.theme,
+      rounds: room.maxRounds
+    });
     
     // Sync current game state for joiner
     const drawer = room.players[room.currentDrawerIndex];
@@ -239,7 +319,15 @@ io.on('connection', (socket) => {
     if (room.turnActive && lowerWord && lowerText === lowerWord) {
       const player = room.players.find(p => p.id === socket.id);
       if (player) {
-        player.score += room.timeLeft * 2;
+        let points = room.timeLeft * 2;
+        // Apply double points if active
+        if (player.activeEffects && player.activeEffects.doublePoints) {
+          points *= 2;
+          player.activeEffects.doublePoints = false;
+          io.to(roomCode).emit('powerup_used', { type: 'double_applied', by: player.username });
+        }
+        player.score += points;
+        player.correctGuesses++;
       }
       
       io.to(roomCode).emit('players_update', room.players);
@@ -271,12 +359,101 @@ io.on('connection', (socket) => {
     if (!roomCode || !rooms[roomCode]) return;
 
     const room = rooms[roomCode];
-    room.players.forEach(p => p.score = 0);
+    room.players.forEach(p => {
+      p.score = 0;
+      p.correctGuesses = 0;
+      p.powerUp = null;
+      p.activeEffects = { doublePoints: false };
+      p.powerUpHistory = [];
+    });
     room.currentDrawerIndex = 0;
     room.roundCount = 1;
     io.to(roomCode).emit('players_update', room.players);
     io.to(roomCode).emit('clear_canvas');
     startTurn(roomCode);
+  });
+
+  // ──── Power-Up Usage ────
+  socket.on('use_powerup', ({ type }) => {
+    const roomCode = socket.roomCode;
+    if (!roomCode || !rooms[roomCode]) return;
+
+    const room = rooms[roomCode];
+    const player = room.players.find(p => p.id === socket.id);
+
+    // Server-authoritative validation
+    if (!player || player.powerUp !== type) return;
+    if (!room.turnActive) return;
+
+    // BLOCK drawer from using power-ups
+    const drawer = room.players[room.currentDrawerIndex];
+    if (drawer && socket.id === drawer.id) return;
+
+    // REVEAL LETTER
+    if (type === 'reveal') {
+      const word = room.currentWord;
+      if (!word) return;
+
+      // Find indices that are still hidden
+      const hiddenIndices = [];
+      for (let i = 0; i < word.length; i++) {
+        if (word[i] !== ' ' && !room.revealedIndices.includes(i)) {
+          hiddenIndices.push(i);
+        }
+      }
+
+      if (hiddenIndices.length > 0) {
+        // Pick a random hidden index to reveal
+        const revealIdx = hiddenIndices[Math.floor(Math.random() * hiddenIndices.length)];
+        room.revealedIndices.push(revealIdx);
+
+        // Build updated hint
+        const newHint = word.split('').map((ch, i) => {
+          if (ch === ' ') return '  ';
+          if (room.revealedIndices.includes(i)) return ` ${ch.toUpperCase()} `;
+          return ' _ ';
+        }).join('');
+
+        // Send updated hint to all guessers (not the drawer)
+        const drawer = room.players[room.currentDrawerIndex];
+        room.players.forEach(p => {
+          if (p.id !== drawer?.id) {
+            io.to(p.id).emit('word_hint_update', newHint);
+          }
+        });
+      }
+    }
+
+    // CLEAR CANVAS
+    if (type === 'clear') {
+      io.to(roomCode).emit('clear_canvas');
+    }
+
+    // DOUBLE POINTS
+    if (type === 'double') {
+      if (!player.activeEffects) player.activeEffects = { doublePoints: false };
+      player.activeEffects.doublePoints = true;
+    }
+
+    // EXTRA TIME
+    if (type === 'time') {
+      room.timeLeft += 10;
+      io.to(roomCode).emit('timer_update', room.timeLeft);
+    }
+
+    // Consume power-up
+    player.powerUp = null;
+
+    // Notify everyone
+    io.to(roomCode).emit('powerup_used', {
+      type,
+      by: player.username
+    });
+
+    // Update player state
+    io.to(roomCode).emit('players_update', room.players);
+
+    console.log(`[${roomCode}] ⚡ ${player.username} used power-up: ${type}`);
   });
 
   socket.on('leave_game', () => {
