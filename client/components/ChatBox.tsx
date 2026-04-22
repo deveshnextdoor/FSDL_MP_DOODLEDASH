@@ -1,12 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { socket } from '@/lib/socket';
-
-export type ChatMessage = {
-  type: 'chat' | 'system' | 'correct' | 'powerup';
-  username?: string;
-  text: string;
-  senderId?: string;
-};
+import { ChatMessage, Player } from '@/lib/types';
 
 const POWERUP_INFO: Record<string, { emoji: string; name: string; desc: string }> = {
   reveal: { emoji: '💡', name: 'Reveal', desc: 'Reveals one letter' },
@@ -20,9 +14,10 @@ interface ChatBoxProps {
   username: string;
   powerUp: string | null;
   onUsePowerUp: (type: string) => void;
+  isSpectator?: boolean;
 }
 
-export default function ChatBox({ isDrawer, username, powerUp, onUsePowerUp }: ChatBoxProps) {
+export default function ChatBox({ isDrawer, username, powerUp, onUsePowerUp, isSpectator = false }: ChatBoxProps) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [input, setInput] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -84,7 +79,7 @@ export default function ChatBox({ isDrawer, username, powerUp, onUsePowerUp }: C
 
   const handleSend = () => {
     const trimmed = input.trim();
-    if (!trimmed || isDrawer) return;
+    if (!trimmed || isDrawer || isSpectator) return;
     socket.emit('send_message', { text: trimmed, username });
     setInput('');
   };
@@ -103,7 +98,7 @@ export default function ChatBox({ isDrawer, username, powerUp, onUsePowerUp }: C
       {/* Header */}
       <div className="bg-slate-50 dark:bg-slate-900/40 border-b-2 border-slate-100 dark:border-slate-800 p-4 shrink-0 flex justify-center items-center">
         <h2 className="text-sm font-black text-slate-500 uppercase tracking-widest">
-          {isDrawer ? '🎨 DRAWING MODE' : '💬 GUESS THE WORD'}
+          {isSpectator ? 'WATCHING MATCH' : (isDrawer ? '🎨 DRAWING MODE' : '💬 GUESS THE WORD')}
         </h2>
       </div>
 
@@ -211,8 +206,12 @@ export default function ChatBox({ isDrawer, username, powerUp, onUsePowerUp }: C
 
       {/* Input */}
       <div className="p-4 bg-slate-50 dark:bg-slate-900/40 border-t-2 border-slate-100 dark:border-slate-800 shrink-0">
-        {isDrawer ? (
-            <div className="w-full px-4 py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 font-black text-center text-sm uppercase tracking-widest">
+        {isSpectator ? (
+          <div className="w-full px-4 py-3 rounded-2xl border-2 border-dashed border-indigo-200 dark:border-indigo-800/40 bg-indigo-50/50 dark:bg-indigo-900/20 text-indigo-500 dark:text-indigo-400 font-black text-center text-sm uppercase tracking-widest">
+            Watching only (No guessing)
+          </div>
+        ) : isDrawer ? (
+          <div className="w-full px-4 py-3 rounded-2xl border-2 border-dashed border-slate-200 dark:border-slate-700 bg-white/50 dark:bg-slate-800/40 text-slate-500 dark:text-slate-400 font-black text-center text-sm uppercase tracking-widest">
             Chat disabled while drawing
           </div>
         ) : (

@@ -1,4 +1,4 @@
-import { Player } from '@/app/page';
+import { Player } from '@/lib/types';
 import { socket } from '@/lib/socket';
 
 interface PlayerListProps {

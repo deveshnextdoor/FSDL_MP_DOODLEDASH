@@ -6,8 +6,9 @@ import PlayerList from '@/components/PlayerList';
 import CanvasBoard from '@/components/CanvasBoard';
 import ChatBox from '@/components/ChatBox';
 import ThemeToggle from '@/components/ThemeToggle';
-
-export type Player = { id: string, username: string, avatar: string, score: number, correctGuesses: number, powerUp: string | null, activeEffects: { doublePoints: boolean } };
+import { Player, TournamentState, TournamentMatch, TournamentRound } from '@/lib/types';
+import TournamentSetup from '@/components/TournamentSetup';
+import TournamentBracket from '@/components/TournamentBracket';
 
 const AVATARS = ['😀', '😎', '🤖', '👻', '🐱', '🐸', '🐵', '🦄'];
 
@@ -35,8 +36,14 @@ export default function Home() {
   const [selectedRounds, setSelectedRounds] = useState(3);
   const [selectedTheme, setSelectedTheme] = useState('general');
   const [roomTheme, setRoomTheme] = useState('general');
-  const [gameOver, setGameOver] = useState(false);
   const [finalPlayers, setFinalPlayers] = useState<Player[]>([]);
+
+  // Tournament Stages (Currently Disabled)
+  const [gameMode, setGameMode] = useState<'classic' | 'tournament' | null>('classic');
+  const [gameOver, setGameOver] = useState(false);
+  const [tournamentStep, setTournamentStep] = useState<'entry' | 'setup' | 'bracket'>('entry');
+  const [tournamentData, setTournamentData] = useState<TournamentState | null>(null);
+  const [myTournamentName, setMyTournamentName] = useState('');
 
   useEffect(() => {
     const onPlayersUpdate = (updatedPlayers: Player[]) => setPlayers(updatedPlayers);
@@ -66,6 +73,11 @@ export default function Home() {
     socket.on('room_info', onRoomInfo);
     socket.on('error_message', onError);
 
+    // Keep-alive ping every 30s to prevent room garbage collection
+    const pingInterval = setInterval(() => {
+      if (inGame) socket.emit('ping_active');
+    }, 30000);
+
     return () => {
       socket.off('players_update', onPlayersUpdate);
       socket.off('current_drawer', onCurrentDrawer);
@@ -78,8 +90,9 @@ export default function Home() {
       socket.off('room_created', onRoomCreated);
       socket.off('room_info', onRoomInfo);
       socket.off('error_message', onError);
+      clearInterval(pingInterval);
     };
-  }, []);
+  }, [inGame]);
 
   const handleCreateRoom = () => {
     if (!username.trim()) return;
@@ -88,10 +101,135 @@ export default function Home() {
 
   const handleJoinRoom = () => {
     if (!username.trim() || !roomCodeInput.trim()) return;
-    setRoomCode(roomCodeInput.toUpperCase());
-    socket.emit('join_room', { roomCode: roomCodeInput, username, avatar });
+    const code = roomCodeInput.toUpperCase();
+    setRoomCode(code);
+    socket.emit('join_room', { roomCode: code, username, avatar });
     setInGame(true);
   };
+
+  const handleStartTournament = (name: string, pNames: string[]) => {
+    // Generate Bracket
+    const matches: TournamentMatch[] = [];
+    const numMatches = Math.floor(pNames.length / 2);
+    for (let i = 0; i < numMatches; i++) {
+      matches.push({
+        id: `m1-${i}`,
+        player1: pNames[i * 2],
+        player2: pNames[i * 2 + 1],
+        winner: null,
+        status: 'waiting'
+      });
+    }
+    // Handle odd number (bye)
+    if (pNames.length % 2 !== 0) {
+      matches.push({
+        id: `m1-bye`,
+        player1: pNames[pNames.length - 1],
+        player2: '',
+        winner: pNames[pNames.length - 1],
+        status: 'completed'
+      });
+    }
+
+    const firstRound: TournamentRound = { roundNumber: 1, matches };
+    setTournamentData({
+      name,
+      players: pNames,
+      rounds: [firstRound],
+      currentRound: 1,
+      winner: null,
+      status: 'ongoing'
+    });
+    setTournamentStep('bracket');
+  };
+
+  const handleStartTournamentMatch = (match: TournamentMatch) => {
+    if (!tournamentData) return;
+    
+    // Update match status
+    const updatedRounds = tournamentData.rounds.map(r => {
+      if (r.roundNumber === tournamentData.currentRound) {
+        return {
+          ...r,
+          matches: r.matches.map(m => m.id === match.id ? { ...m, status: 'ongoing' as const } : m)
+        };
+      }
+      return r;
+    });
+    setTournamentData({ ...tournamentData, rounds: updatedRounds });
+
+    // Force everyone into a specific "Tournament Room"
+    // In this MVP, we use the tournament name as the room code prefix
+    const tCode = `T-${tournamentData.name.replace(/\s+/g, '').substring(0, 4)}-${match.id}`;
+    setRoomCode(tCode);
+    
+    // Determine my role
+    setMyTournamentName(username); // For simple matching
+    
+    socket.emit('create_room', { 
+      username: username || 'Spectator', 
+      avatar, 
+      rounds: 1, // Tournament matches are quick 1-round battles
+      theme: 'general',
+      roomCode: tCode // Special override if server supports it, or we just join
+    });
+    
+    setInGame(true);
+  };
+
+  const handleMatchEnd = (winnerName: string) => {
+    if (!tournamentData) return;
+
+    const currentRound = tournamentData.rounds.find(r => r.roundNumber === tournamentData.currentRound);
+    if (!currentRound) return;
+
+    // Record winner
+    const updatedRounds = tournamentData.rounds.map(r => {
+      if (r.roundNumber === tournamentData.currentRound) {
+        return {
+          ...r,
+          matches: r.matches.map(m => m.status === 'ongoing' ? { ...m, status: 'completed' as const, winner: winnerName } : m)
+        };
+      }
+      return r;
+    });
+
+    // Check if round is finished
+    const roundFinished = updatedRounds[tournamentData.currentRound - 1].matches.every(m => m.status === 'completed');
+    
+    let nextState: Partial<TournamentState> = { rounds: updatedRounds };
+
+    if (roundFinished) {
+      const winners = updatedRounds[tournamentData.currentRound - 1].matches.map(m => m.winner!);
+      if (winners.length === 1) {
+        nextState.status = 'completed';
+        nextState.winner = winners[0];
+      } else {
+        // Generate next round matches
+        const nextMatches: TournamentMatch[] = [];
+        for (let i = 0; i < winners.length; i += 2) {
+          nextMatches.push({
+            id: `m${tournamentData.currentRound + 1}-${i}`,
+            player1: winners[i],
+            player2: winners[i + 1] || '',
+            winner: winners[i + 1] ? null : winners[i],
+            status: winners[i + 1] ? 'waiting' : 'completed'
+          });
+        }
+        nextState.rounds = [...updatedRounds, { roundNumber: tournamentData.currentRound + 1, matches: nextMatches }];
+        nextState.currentRound = tournamentData.currentRound + 1;
+      }
+    }
+
+    setTournamentData({ ...tournamentData, ...nextState });
+    setInGame(false);
+    setGameOver(false);
+    setTournamentStep('bracket');
+  };
+
+  // Determine if I'm a spectator in the current tournament match
+  const currentMatch = tournamentData?.rounds.find(r => r.roundNumber === tournamentData.currentRound)?.matches.find(m => m.status === 'ongoing');
+  const isSpectator = gameMode === 'tournament' && currentMatch && (username !== currentMatch.player1 && username !== currentMatch.player2);
 
   const isMyTurn = socket.id === currentDrawer?.id;
   const myPlayer = players.find(p => p.id === socket.id);
@@ -153,10 +291,11 @@ export default function Home() {
               round={round}
               maxRounds={maxRounds}
               theme={roomTheme}
+              isSpectator={isSpectator}
             />
           </div>
           <div className="w-72 max-w-72 shrink-0">
-            <ChatBox isDrawer={isMyTurn} username={username} powerUp={myPowerUp} onUsePowerUp={handleUsePowerUp} />
+            <ChatBox isDrawer={isMyTurn} username={username} powerUp={myPowerUp} onUsePowerUp={handleUsePowerUp} isSpectator={isSpectator} />
           </div>
         </div>
 
@@ -187,10 +326,17 @@ export default function Home() {
               </div>
 
               <button
-                onClick={() => { setGameOver(false); socket.emit('reset_game'); }}
+                onClick={() => { 
+                  if (gameMode === 'tournament' && finalPlayers.length > 0) {
+                    handleMatchEnd(finalPlayers[0].username);
+                  } else {
+                    setGameOver(false); 
+                    socket.emit('reset_game'); 
+                  }
+                }}
                 className="duo-btn duo-btn-primary w-full !py-4 text-xl tracking-tight"
               >
-                Play Again!
+                {gameMode === 'tournament' ? 'Back to Bracket' : 'Play Again!'}
               </button>
             </div>
           </div>
@@ -208,41 +354,57 @@ export default function Home() {
         <div className="blob absolute top-[50%] left-[60%] w-64 h-64 rounded-full bg-accent/10 dark:bg-accent/5" style={{ animationDelay: '14s' }} />
       </div>
 
-      <div className="w-[380px] bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl z-10 flex flex-col gap-4 border-b-8 border-slate-200 dark:border-slate-900">
-        <div className="flex flex-col items-center">
-           <div className="w-16 h-16 bg-success rounded-3xl flex items-center justify-center shadow-xl mb-3 transform -rotate-6 animate-bounce-subtle">
-             <span className="text-white text-3xl font-black">D</span>
-           </div>
-           <h1 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">
-             DoodleDash!
-           </h1>
-           <p className="text-slate-400 font-bold uppercase tracking-widest text-xs mt-1">The ultimate drawing party</p>
-        </div>
+      {tournamentStep === 'setup' && (
+        <TournamentSetup 
+          onStart={handleStartTournament} 
+          onBack={() => setTournamentStep('entry')} 
+        />
+      )}
 
-        <div className="space-y-4">
-          <div className="space-y-2">
-            <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-1">Your Name</label>
-            <input
-              type="text"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              placeholder="CoolDoodler42"
-              className="w-full px-5 py-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 focus:border-success outline-none font-bold text-lg transition-all dark:text-white"
-            />
+      {tournamentStep === 'bracket' && tournamentData && (
+        <TournamentBracket 
+          data={tournamentData} 
+          onStartMatch={handleStartTournamentMatch}
+          onReset={() => { setTournamentStep('entry'); setTournamentData(null); }}
+        />
+      )}
+
+      {tournamentStep === 'entry' && (
+        <div className="w-[380px] bg-white dark:bg-slate-800 rounded-3xl p-6 shadow-xl z-10 flex flex-col gap-4 border-b-8 border-slate-200 dark:border-slate-900">
+          <div className="flex flex-col items-center">
+            <div className="w-16 h-16 bg-success rounded-3xl flex items-center justify-center shadow-xl mb-3 transform -rotate-6 animate-bounce-subtle">
+              <span className="text-white text-3xl font-black">D</span>
+            </div>
+            <h1 className="text-2xl font-bold text-slate-800 dark:text-white tracking-tight">
+              DoodleDash!
+            </h1>
+            <p className="text-slate-400 font-bold uppercase tracking-widest text-xs mt-1">The ultimate drawing party</p>
           </div>
 
-          <div className="space-y-2">
-            <label className="text-sm text-slate-400 uppercase tracking-widest ml-1 text-center block">Pick Your Buddy</label>
-            <div className="grid grid-cols-4 gap-3 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-3xl border-2 border-slate-200 dark:border-slate-700">
-              {AVATARS.map((emoji) => (
-                <button
-                  key={emoji}
-                  onClick={() => setAvatar(emoji)}
-                  className={`text-3xl w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${avatar === emoji
-                    ? 'bg-white dark:bg-slate-800 border-4 border-success shadow-lg scale-110'
-                    : 'hover:scale-110 hover:bg-white/40 dark:hover:bg-slate-700/40'
-                    }`}
-                >
+          <div className="space-y-4">
+            <div className="space-y-2">
+              <label className="text-xs font-black text-slate-500 uppercase tracking-widest ml-1">Your Name</label>
+              <input
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Wait... what's your name?"
+                className="w-full px-5 py-4 rounded-2xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900/50 focus:border-success outline-none font-bold text-lg transition-all dark:text-white"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="text-sm text-slate-400 uppercase tracking-widest ml-1 text-center block">Pick Your Buddy</label>
+              <div className="grid grid-cols-4 gap-3 p-4 bg-slate-50 dark:bg-slate-900/50 rounded-3xl border-2 border-slate-200 dark:border-slate-700">
+                {AVATARS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    onClick={() => setAvatar(emoji)}
+                    className={`text-3xl w-14 h-14 rounded-2xl flex items-center justify-center transition-all ${avatar === emoji
+                      ? 'bg-white dark:bg-slate-800 border-4 border-success shadow-lg scale-110'
+                      : 'hover:scale-110 hover:bg-white/40 dark:hover:bg-slate-700/40'
+                      }`}
+                  >
                   {emoji}
                 </button>
               ))}
@@ -252,10 +414,10 @@ export default function Home() {
           {/* Create/Join Tabs */}
           <div className="space-y-4 pt-2">
             <div className="duo-card !bg-indigo-50 dark:!bg-indigo-950/20 !p-4 !rounded-2xl border-2 border-indigo-100 dark:border-indigo-900/30 flex flex-col gap-3">
-               <div className="flex justify-between items-center px-1">
-                 <span className="text-sm text-slate-400 uppercase tracking-widest">Host a game</span>
-                 <div className="flex gap-3">
-                   <select
+              <div className="flex justify-between items-center px-1">
+                <span className="text-sm text-slate-400 uppercase tracking-widest">Host a game</span>
+                <div className="flex gap-3">
+                  <select
                     value={selectedTheme}
                     onChange={(e) => setSelectedTheme(e.target.value)}
                     className="bg-transparent text-primary font-black text-sm outline-none cursor-pointer"
@@ -265,23 +427,23 @@ export default function Home() {
                     ))}
                   </select>
                   <select
-                   value={selectedRounds}
-                   onChange={(e) => setSelectedRounds(Number(e.target.value))}
-                   className="bg-transparent text-primary font-black text-sm outline-none cursor-pointer"
-                 >
-                   <option value="3">3 ROUNDS</option>
-                   <option value="5">5 ROUNDS</option>
-                   <option value="7">7 ROUNDS</option>
-                 </select>
-                 </div>
-               </div>
+                    value={selectedRounds}
+                    onChange={(e) => setSelectedRounds(Number(e.target.value))}
+                    className="bg-transparent text-primary font-black text-sm outline-none cursor-pointer"
+                  >
+                    <option value="3">3 ROUNDS</option>
+                    <option value="5">5 ROUNDS</option>
+                    <option value="7">7 ROUNDS</option>
+                  </select>
+                </div>
+              </div>
               <button onClick={handleCreateRoom} className="duo-btn duo-btn-secondary w-full">Create Room</button>
             </div>
 
             <div className="duo-card !bg-white dark:!bg-slate-800 !p-4 !rounded-2xl border-2 border-slate-100 dark:border-slate-700/50 flex flex-col gap-3">
               <span className="text-sm text-slate-400 uppercase tracking-widest px-1">Join friends</span>
-               <div className="flex gap-2">
-                 <input
+              <div className="flex gap-2">
+                <input
                   type="text"
                   placeholder="CODE"
                   value={roomCodeInput}
@@ -289,11 +451,12 @@ export default function Home() {
                   className="flex-1 px-4 py-2 rounded-xl border-2 border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 outline-none font-bold uppercase"
                 />
                 <button onClick={handleJoinRoom} className="duo-btn duo-btn-outline !py-2.5">Join</button>
-               </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
+      )}
     </main>
   );
 }

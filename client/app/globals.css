@@ -74,8 +74,10 @@ html.dark ::-webkit-scrollbar-thumb { background: #334155; }
 
 .blob {
   animation: blob-float 25s ease-in-out infinite;
-  filter: blur(100px);
+  filter: blur(40px);
   opacity: 0.4;
+  will-change: transform;
+  transform: translateZ(0); /* Hardware acceleration */
 }
 
 html.dark .blob {

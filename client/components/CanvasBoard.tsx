@@ -1,6 +1,6 @@
 import { useRef, useState, useEffect } from 'react';
 import { socket } from '@/lib/socket';
-import { Player } from '@/app/page';
+import { Player } from '@/lib/types';
 
 const COLORS = [
   { name: 'black', hex: '#020617', label: 'bg-slate-950' },
@@ -39,9 +39,10 @@ interface CanvasBoardProps {
   round: number;
   maxRounds: number;
   theme: string;
+  isSpectator?: boolean;
 }
 
-export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, round, maxRounds, theme }: CanvasBoardProps) {
+export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, round, maxRounds, theme, isSpectator = false }: CanvasBoardProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [isDrawing, setIsDrawing] = useState(false);
@@ -49,6 +50,8 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
   const [brushSize, setBrushSize] = useState(BRUSH_SIZES[1].size);
   const [isEraser, setIsEraser] = useState(false);
   const prevPosRef = useRef<{ x: number, y: number } | null>(null);
+  const lastEmitPosRef = useRef<{ x: number, y: number } | null>(null);
+  const lastEmitTimeRef = useRef<number>(0);
 
   const isMyTurn = socket.id === currentDrawer?.id;
 
@@ -130,18 +133,35 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
   };
 
   const startDrawing = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isMyTurn) return;
+    if (!isMyTurn || isSpectator) return;
     if (e.type === 'mousedown') e.preventDefault();
     const { x, y } = getCoordinates(e);
     setIsDrawing(true);
     prevPosRef.current = { x, y };
+    lastEmitPosRef.current = { x, y };
   };
 
   const draw = (e: React.MouseEvent | React.TouchEvent) => {
-    if (!isMyTurn || !isDrawing || !prevPosRef.current) return;
+    if (!isMyTurn || isSpectator || !isDrawing || !prevPosRef.current || !lastEmitPosRef.current) return;
     const { x, y } = getCoordinates(e);
-    drawLine(prevPosRef.current.x, prevPosRef.current.y, x, y, isEraser ? 'eraser' : color, brushSize, true);
+    
+    // Always draw locally for perfect smoothness
+    drawLine(prevPosRef.current.x, prevPosRef.current.y, x, y, isEraser ? 'eraser' : color, brushSize, false);
     prevPosRef.current = { x, y };
+
+    // Throttle emits to ~60fps to prevent Node.js memory leaks
+    const now = Date.now();
+    if (now - lastEmitTimeRef.current > 16) {
+      socket.emit('draw', { 
+        x, y, 
+        prevX: lastEmitPosRef.current.x, 
+        prevY: lastEmitPosRef.current.y, 
+        color: isEraser ? 'eraser' : color, 
+        size: brushSize 
+      });
+      lastEmitPosRef.current = { x, y };
+      lastEmitTimeRef.current = now;
+    }
   };
 
   const stopDrawing = () => { setIsDrawing(false); prevPosRef.current = null; };
@@ -154,14 +174,14 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
   };
 
   const handleClear = () => {
-    if (!isMyTurn) return;
+    if (!isMyTurn || isSpectator) return;
     socket.emit('clear_canvas');
     doClearCanvas();
   };
 
-  const handleNextTurn = () => { if (isMyTurn) socket.emit('next_turn'); };
+  const handleNextTurn = () => { if (isMyTurn && !isSpectator) socket.emit('next_turn'); };
 
-  const displayWord = isMyTurn ? word : wordHint;
+  const displayWord = (isMyTurn && !isSpectator) ? word : wordHint;
 
   return (
     <div className="flex-1 w-full h-full flex flex-col min-w-0 gap-3 font-nunito">
@@ -189,7 +209,7 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
 
         {displayWord && (
           <div className="bg-slate-100 dark:bg-slate-900/60 px-4 py-1.5 rounded-xl border-b-2 border-slate-200 dark:border-slate-800 text-xl font-black tracking-[0.15em] text-slate-800 dark:text-white uppercase">
-            {isMyTurn ? word : wordHint}
+            {(isMyTurn && !isSpectator) ? word : wordHint}
           </div>
         )}
 
@@ -212,9 +232,9 @@ export default function CanvasBoard({ currentDrawer, word, wordHint, timeLeft, r
         ref={containerRef}
         className="flex-1 rounded-2xl overflow-hidden relative shadow-md border-4 border-slate-100 dark:border-slate-800 bg-white bg-[radial-gradient(#e2e8f0_1.5px,transparent_1.5px)] [background-size:20px_20px]"
       >
-        {!isMyTurn && (
+        {(isSpectator || !isMyTurn) && (
           <div className="absolute z-20 top-4 left-1/2 -translate-x-1/2 px-8 py-4 bg-white/90 backdrop-blur-md rounded-full shadow-2xl border-2 border-slate-100 font-black text-slate-300 uppercase tracking-widest text-2xl animate-pulse">
-             Spectating...
+             {isSpectator ? 'Watching Match' : 'Spectating...'}
           </div>
         )}
 
